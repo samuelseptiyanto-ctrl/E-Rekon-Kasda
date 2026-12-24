@@ -1368,7 +1368,7 @@ Aturan:
 - dk adalah "D" (Debet/Keluar) atau "K" (Kredit/Masuk).
 - Jangan masukkan baris SALDO AWAL atau ringkasan footer MUTASI DB/MUTASI KR.`;
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
     const resp = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
