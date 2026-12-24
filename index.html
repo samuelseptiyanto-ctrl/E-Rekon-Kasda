@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="styles.css" />
   <!-- SheetJS for reading & exporting .xlsx files directly in browser -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <!-- Chart.js for Dashboard charts -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -40,6 +42,10 @@
       </div>
 
       <nav class="nav-menu">
+        <button class="nav-item" data-view="dashboard">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+          <span>Dashboard</span>
+        </button>
         <button class="nav-item active" data-view="ba">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           <span>Berita Acara Rekon</span>
@@ -95,6 +101,43 @@
             <div class="feat"><strong>5 Rekening Koran</strong><span>RKUD, Otsus Umum, Otsus Khusus, DTI, DBH Migas</span></div>
             <div class="feat"><strong>Auto Deteksi Selisih</strong><span>Pemindahbukuan (P/B) &amp; Koreksi Mutasi otomatis</span></div>
             <div class="feat"><strong>Ekspor Excel &amp; PDF</strong><span>Format identik BA Rekon September + Batch Okt–Des</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 0: DASHBOARD -->
+      <section id="view-dashboard" class="view-section" style="display:none;">
+        <div class="section-header">
+          <div>
+            <h2>Dashboard Kas Daerah</h2>
+            <p id="dashSubtitle">Ringkasan posisi kas, tren bulanan, dan perbandingan penerimaan vs pengeluaran per rekening.</p>
+          </div>
+          <div class="header-actions no-print">
+            <button type="button" class="btn btn-outline" id="btnPrintDash">Print / Cetak PDF</button>
+          </div>
+        </div>
+
+        <div class="kpi-strip" id="dashKpiStrip"></div>
+
+        <div class="dash-charts-grid">
+          <div class="card">
+            <h3 style="margin:0 0 10px; font-size:15px;">Grafik Penerimaan vs Pengeluaran Bulanan (Kasda)</h3>
+            <div style="position:relative; height:320px;">
+              <canvas id="chartMonthly"></canvas>
+            </div>
+          </div>
+          <div class="card">
+            <h3 style="margin:0 0 10px; font-size:15px;">Grafik Penerimaan vs Pengeluaran per Rekening Koran</h3>
+            <div style="position:relative; height:320px;">
+              <canvas id="chartBank"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px;">
+          <h3 style="margin:0 0 10px; font-size:15px;">Ringkasan Mutasi &amp; Saldo Terkini per Rekening (1 Jan s.d. Tanggal Terkini)</h3>
+          <div class="table-wrap">
+            <table class="data-table" id="dashBankTable"></table>
           </div>
         </div>
       </section>

@@ -412,6 +412,14 @@ body {
   grid-template-columns: repeat(2, 1fr);
   gap: 24px;
 }
+.dash-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+@media (max-width: 1100px) {
+  .dash-charts-grid { grid-template-columns: 1fr; }
+}
 .form-section {
   display: flex;
   flex-direction: column;

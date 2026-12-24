@@ -23,7 +23,9 @@
     pbExcludedIds: loadPbExcluded(),
     pbCheckedIds: new Set(),
     ledgerAccount: 'KASDA',
-    ledgerShowAll: false
+    ledgerShowAll: false,
+    chartMonthlyInst: null,
+    chartBankInst: null
   };
 
   function loadPbExcluded() {
@@ -179,7 +181,9 @@
     document.querySelectorAll('.view-section').forEach(sec => {
       sec.style.display = sec.id === `view-${viewName}` ? 'block' : 'none';
     });
-    if (viewName === 'ba' && state.dataset) {
+    if (viewName === 'dashboard' && state.dataset) {
+      renderDashboard();
+    } else if (viewName === 'ba' && state.dataset) {
       renderPeriodControls();
       renderBA();
     } else if (viewName === 'rekap' && state.dataset) {
@@ -505,6 +509,7 @@
   }
 
   // Export single BA & Print buttons across views
+  document.getElementById('btnPrintDash').addEventListener('click', () => window.print());
   document.getElementById('btnPrintBA').addEventListener('click', () => window.print());
   document.getElementById('btnPrintRekap').addEventListener('click', () => window.print());
   document.getElementById('btnPrintMutasi').addEventListener('click', () => window.print());
@@ -1003,6 +1008,166 @@
       });
     });
     updatePbSelectionUI();
+  }
+
+  // VIEW 0: Dashboard & Charts
+  function renderDashboard() {
+    const ds = state.dataset;
+    const yearRekon = computeReconciliation(ds, `${ds.year}-01-01`, ds.maxDate);
+    document.getElementById('dashSubtitle').textContent = `Periode 1 Januari ${ds.year} s.d. ${formatDateID(ds.maxDate)} (Sumber: ${state.fileName || 'Excel'})`;
+
+    const isOk = Math.abs(yearRekon.saldoAkhir.finalDiff) < 0.005;
+    document.getElementById('dashKpiStrip').innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label">Saldo Awal Tahun (01/01/${ds.year})</div>
+        <div class="kpi-value">Rp ${formatIDR(yearRekon.saldoAwal.kasdaTotal)}</div>
+        <div class="kpi-sub"><span class="badge-ok">5 Rekening = Kasda</span></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Penerimaan (Kasda)</div>
+        <div class="kpi-value">Rp ${formatIDR(yearRekon.penerimaan.kasdaTotal)}</div>
+        <div class="kpi-sub">Akumulasi s.d. ${formatDateShort(ds.maxDate)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Pengeluaran (Kasda)</div>
+        <div class="kpi-value">Rp ${formatIDR(yearRekon.pengeluaran.kasdaTotal)}</div>
+        <div class="kpi-sub">Akumulasi s.d. ${formatDateShort(ds.maxDate)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Saldo Akhir Terkini</div>
+        <div class="kpi-value">Rp ${formatIDR(yearRekon.saldoAkhir.kasdaTotal)}</div>
+        <div class="kpi-sub">${isOk ? '<span class="badge-ok">NIHIL (Sesuai)</span>' : `<span class="badge-warn">Selisih: ${formatIDR(yearRekon.saldoAkhir.finalDiff)}</span>`}</div>
+      </div>
+    `;
+
+    // Bank summary table
+    const bankTotals = yearRekon.banks.reduce(
+      (s, b) => ({
+        awal: round2(s.awal + b.awal),
+        terima: round2(s.terima + b.terima),
+        keluar: round2(s.keluar + b.keluar),
+        akhir: round2(s.akhir + b.akhir)
+      }),
+      { awal: 0, terima: 0, keluar: 0, akhir: 0 }
+    );
+    document.getElementById('dashBankTable').innerHTML = `
+      <thead>
+        <tr>
+          <th>Rekening Kasda</th>
+          <th class="num">Saldo Awal</th>
+          <th class="num">Penerimaan (Kredit)</th>
+          <th class="num">Pengeluaran (Debet)</th>
+          <th class="num">Saldo Akhir</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${yearRekon.banks.map(b => `
+          <tr>
+            <td><strong>${escapeHtml(b.label)}</strong></td>
+            <td class="num">${formatIDR(b.awal)}</td>
+            <td class="num">${formatIDR(b.terima)}</td>
+            <td class="num">${formatIDR(b.keluar)}</td>
+            <td class="num"><strong>${formatIDR(b.akhir)}</strong></td>
+          </tr>
+        `).join('')}
+        <tr style="background:#f1f5f9; font-weight:700;">
+          <td>JUMLAH 5 REKENING KORAN</td>
+          <td class="num">${formatIDR(bankTotals.awal)}</td>
+          <td class="num">${formatIDR(bankTotals.terima)}</td>
+          <td class="num">${formatIDR(bankTotals.keluar)}</td>
+          <td class="num">${formatIDR(bankTotals.akhir)}</td>
+        </tr>
+      </tbody>
+    `;
+
+    if (typeof Chart === 'undefined') return;
+
+    // 1. Monthly Chart (Penerimaan vs Pengeluaran Kasda)
+    const months = getPeriodsList('bulanan', ds);
+    const mLabels = months.map(m => m.label);
+    const mTerima = [];
+    const mKeluar = [];
+    for (const m of months) {
+      let tSum = 0;
+      let kSum = 0;
+      for (const tx of ds.kasda.transactions) {
+        if (tx.date >= m.startDate && tx.date <= m.endDate) {
+          tSum = round2(tSum + tx.penerimaan);
+          kSum = round2(kSum + tx.pengeluaran);
+        }
+      }
+      mTerima.push(tSum);
+      mKeluar.push(kSum);
+    }
+
+    if (state.chartMonthlyInst) state.chartMonthlyInst.destroy();
+    const ctxM = document.getElementById('chartMonthly').getContext('2d');
+    state.chartMonthlyInst = new Chart(ctxM, {
+      type: 'bar',
+      data: {
+        labels: mLabels,
+        datasets: [
+          { label: 'Penerimaan (Rp)', data: mTerima, backgroundColor: '#0284c7', borderRadius: 4 },
+          { label: 'Pengeluaran (Rp)', data: mKeluar, backgroundColor: '#f59e0b', borderRadius: 4 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'top' },
+          tooltip: {
+            callbacks: {
+              label: ctx => `${ctx.dataset.label}: Rp ${formatIDR(ctx.parsed.y)}`
+            }
+          }
+        },
+        scales: {
+          y: {
+            ticks: {
+              callback: val => `${(val / 1e9).toFixed(0)} M`
+            }
+          }
+        }
+      }
+    });
+
+    // 2. Per-Bank Chart (Penerimaan vs Pengeluaran)
+    const bLabels = yearRekon.banks.map(b => b.label.split(' - ')[1] || b.label);
+    const bTerima = yearRekon.banks.map(b => b.terima);
+    const bKeluar = yearRekon.banks.map(b => b.keluar);
+
+    if (state.chartBankInst) state.chartBankInst.destroy();
+    const ctxB = document.getElementById('chartBank').getContext('2d');
+    state.chartBankInst = new Chart(ctxB, {
+      type: 'bar',
+      data: {
+        labels: bLabels,
+        datasets: [
+          { label: 'Penerimaan / Kredit (Rp)', data: bTerima, backgroundColor: '#059669', borderRadius: 4 },
+          { label: 'Pengeluaran / Debet (Rp)', data: bKeluar, backgroundColor: '#dc2626', borderRadius: 4 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'top' },
+          tooltip: {
+            callbacks: {
+              label: ctx => `${ctx.dataset.label}: Rp ${formatIDR(ctx.parsed.y)}`
+            }
+          }
+        },
+        scales: {
+          y: {
+            ticks: {
+              callback: val => `${(val / 1e9).toFixed(0)} M`
+            }
+          }
+        }
+      }
+    });
   }
 
   // VIEW 5: Buku Pembantu Kasda & Rekening Koran
