@@ -971,6 +971,15 @@
       </tr>
     `).join('');
 
+    const bkuTotals = filteredBku.reduce(
+      (s, r) => ({
+        terima: round2(s.terima + r.penerimaan),
+        keluar: round2(s.keluar + r.pengeluaran)
+      }),
+      { terima: 0, keluar: 0 }
+    );
+    const bkuNet = round2(bkuTotals.terima - bkuTotals.keluar);
+
     document.getElementById('pbBkuTable').innerHTML = `
       <thead>
         <tr>
@@ -985,7 +994,18 @@
           <th class="num" style="width:140px;">Saldo</th>
         </tr>
       </thead>
-      <tbody>${bkuHtml || '<tr><td colspan="9" style="text-align:center; padding:24px;">Tidak ada data pemindahbukuan.</td></tr>'}</tbody>
+      <tbody>
+        ${bkuHtml || '<tr><td colspan="9" style="text-align:center; padding:24px;">Tidak ada data pemindahbukuan.</td></tr>'}
+        ${filteredBku.length ? `
+          <tr style="background:#f1f5f9; font-weight:700;">
+            <td class="no-print"></td>
+            <td colspan="5">JUMLAH (${filteredBku.length} Baris)</td>
+            <td class="num">${formatIDR(bkuTotals.terima)}</td>
+            <td class="num">${formatIDR(bkuTotals.keluar)}</td>
+            <td class="num">${formatIDR(bkuNet)}</td>
+          </tr>
+        ` : ''}
+      </tbody>
     `;
 
     const chkAll = document.getElementById('pbCheckAll');
