@@ -1320,6 +1320,24 @@ const PENYALURAN_PUSAT_AMOUNTS = new Set([
 
 function computePBReport(dataset, mode = 'pure_pb', bankFilter = 'ALL', excludedIds = [], excludeJanAndSalur = true) {
   const excludedSet = new Set(excludedIds);
+
+  // Kumpulkan ID transaksi internal yang benar-benar muncul di Penjelasan Selisih BA Rekon (Januari s.d. Desember)
+  const baSelisihIds = new Set();
+  const months = getPeriodsList('bulanan', dataset);
+  for (const m of months) {
+    const kPeriod = dataset.kasda.transactions.filter(t => t.date >= m.startDate && t.date <= m.endDate);
+    const bPeriod = [];
+    for (const acc of BANK_ACCOUNTS) {
+      for (const t of dataset.banks[acc.key].transactions) {
+        if (t.date >= m.startDate && t.date <= m.endDate) bPeriod.push(t);
+      }
+    }
+    const matched = matchTransactions(bPeriod, kPeriod);
+    for (const it of matched.internalItems) {
+      baSelisihIds.add(it.id);
+    }
+  }
+
   const isPurePB = ket => {
     const u = (ket || '').toUpperCase();
     if (
@@ -1348,6 +1366,8 @@ function computePBReport(dataset, mode = 'pure_pb', bankFilter = 'ALL', excluded
     if (bankFilter !== 'ALL' && acc.key !== bankFilter) continue;
     for (const t of dataset.banks[acc.key].transactions) {
       if (excludedSet.has(t.id)) continue;
+      // Hanya ambil transaksi yang benar-benar muncul di Penjelasan Selisih BA Rekon Jan–Des
+      if (!baSelisihIds.has(t.id)) continue;
       if (excludeJanAndSalur) {
         // 1. Kecualikan P/B bulan Januari (pengembalian pinjaman tahun sebelumnya)
         if (t.date.startsWith(`${dataset.year}-01-`)) continue;
