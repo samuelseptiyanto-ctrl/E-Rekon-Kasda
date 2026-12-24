@@ -21,7 +21,9 @@
     pejabat: loadPejabat(),
     manualSelisihMap: loadManualMap(),
     pbExcludedIds: loadPbExcluded(),
-    pbCheckedIds: new Set()
+    pbCheckedIds: new Set(),
+    ledgerAccount: 'KASDA',
+    ledgerShowAll: false
   };
 
   function loadPbExcluded() {
@@ -186,6 +188,9 @@
       renderMutasi();
     } else if (viewName === 'pb' && state.dataset) {
       renderPB();
+    } else if (viewName === 'ledger' && state.dataset) {
+      initLedgerDates();
+      renderLedger();
     } else if (viewName === 'settings') {
       fillSettingsForm();
     }
@@ -504,6 +509,7 @@
   document.getElementById('btnPrintRekap').addEventListener('click', () => window.print());
   document.getElementById('btnPrintMutasi').addEventListener('click', () => window.print());
   document.getElementById('btnPrintPB').addEventListener('click', () => window.print());
+  document.getElementById('btnPrintLedger').addEventListener('click', () => window.print());
   document.getElementById('btnExportSingleXlsx').addEventListener('click', () => {
     if (!state.currentRekon) return;
     const range = resolveCurrentRange();
@@ -999,7 +1005,139 @@
     updatePbSelectionUI();
   }
 
-  // VIEW 5: Settings
+  // VIEW 5: Buku Pembantu Kasda & Rekening Koran
+  document.querySelectorAll('#ledgerAccountTabs .tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.ledgerAccount = btn.dataset.acc;
+      state.ledgerShowAll = false;
+      document.querySelectorAll('#ledgerAccountTabs .tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+      renderLedger();
+    });
+  });
+  document.getElementById('ledgerStart').addEventListener('change', () => { state.ledgerShowAll = false; renderLedger(); });
+  document.getElementById('ledgerEnd').addEventListener('change', () => { state.ledgerShowAll = false; renderLedger(); });
+  document.getElementById('ledgerSearch').addEventListener('input', () => { state.ledgerShowAll = false; renderLedger(); });
+  document.getElementById('btnExportLedger').addEventListener('click', () => {
+    if (!state.dataset) return;
+    const { title, headers, aoaRows } = getLedgerData();
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([[title], [], headers, ...aoaRows]);
+    XLSX.utils.book_append_sheet(wb, ws, title.slice(0, 31));
+    XLSX.writeFile(wb, `${title.replace(/[^a-zA-Z0-9_-]+/g, '_')}.xlsx`);
+  });
+
+  function initLedgerDates() {
+    const startEl = document.getElementById('ledgerStart');
+    const endEl = document.getElementById('ledgerEnd');
+    if (!startEl.value) startEl.value = state.dataset.minDate;
+    if (!endEl.value) endEl.value = state.dataset.maxDate;
+    startEl.min = state.dataset.minDate;
+    startEl.max = state.dataset.maxDate;
+    endEl.min = state.dataset.minDate;
+    endEl.max = state.dataset.maxDate;
+  }
+
+  function getLedgerData() {
+    const accKey = state.ledgerAccount;
+    const start = document.getElementById('ledgerStart').value || state.dataset.minDate;
+    const end = document.getElementById('ledgerEnd').value || state.dataset.maxDate;
+    const q = document.getElementById('ledgerSearch').value.trim().toLowerCase();
+
+    const isKasda = accKey === 'KASDA';
+    const source = isKasda ? state.dataset.kasda : state.dataset.banks[accKey];
+    const title = isKasda ? 'Buku Pembantu Kasda (1.1.01.01.01.0001)' : `Rekening Koran ${source.label}`;
+
+    let saldoAwal = source.saldoAwalTahun;
+    let totalTerima = 0;
+    let totalKeluar = 0;
+    const rows = [];
+
+    for (const t of source.transactions) {
+      if (t.date < start) {
+        saldoAwal = round2(saldoAwal + t.penerimaan - t.pengeluaran);
+      } else if (t.date <= end) {
+        totalTerima = round2(totalTerima + t.penerimaan);
+        totalKeluar = round2(totalKeluar + t.pengeluaran);
+        rows.push(t);
+      }
+    }
+    const saldoAkhir = round2(saldoAwal + totalTerima - totalKeluar);
+
+    const filtered = q
+      ? rows.filter(t => {
+          const txt = isKasda
+            ? `${formatDateShort(t.date)} ${t.uraian} ${t.bukti} ${t.skpd} ${t.penerimaan} ${t.pengeluaran}`
+            : `${formatDateShort(t.date)} ${t.arsip} ${t.kodeTx} ${t.keterangan} ${t.penerimaan} ${t.pengeluaran}`;
+          return txt.toLowerCase().includes(q);
+        })
+      : rows;
+
+    const headers = isKasda
+      ? ['No', 'Tanggal', 'Uraian', 'No. Bukti / SP2D', 'SKPD', 'Penerimaan (Debit)', 'Pengeluaran (Kredit)', 'Saldo']
+      : ['No', 'Tanggal', 'No. Arsip', 'Kode TX', 'Keterangan', 'Mutasi Debet (Keluar)', 'Mutasi Kredit (Masuk)', 'Saldo'];
+
+    const aoaRows = filtered.map((t, i) =>
+      isKasda
+        ? [i + 1, formatDateShort(t.date), t.uraian, t.bukti, t.skpd, t.penerimaan, t.pengeluaran, t.saldo]
+        : [i + 1, formatDateShort(t.date), t.arsip, t.kodeTx, t.keterangan, t.pengeluaran, t.penerimaan, t.saldo]
+    );
+
+    return { isKasda, title, start, end, saldoAwal, totalTerima, totalKeluar, saldoAkhir, filtered, headers, aoaRows };
+  }
+
+  function renderLedger() {
+    const d = getLedgerData();
+    document.getElementById('ledgerSubtitle').textContent = `${d.title} — Periode ${formatDateShort(d.start)} s.d. ${formatDateShort(d.end)}`;
+
+    document.getElementById('ledgerKpiStrip').innerHTML = `
+      <div class="kpi-card"><div class="kpi-label">Saldo Awal (${formatDateShort(d.start)})</div><div class="kpi-value">Rp ${formatIDR(d.saldoAwal)}</div></div>
+      <div class="kpi-card"><div class="kpi-label">${d.isKasda ? 'Total Penerimaan (Debit)' : 'Total Mutasi Kredit (Masuk)'}</div><div class="kpi-value">Rp ${formatIDR(d.totalTerima)}</div></div>
+      <div class="kpi-card"><div class="kpi-label">${d.isKasda ? 'Total Pengeluaran (Kredit)' : 'Total Mutasi Debet (Keluar)'}</div><div class="kpi-value">Rp ${formatIDR(d.totalKeluar)}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Saldo Akhir (${formatDateShort(d.end)})</div><div class="kpi-value">Rp ${formatIDR(d.saldoAkhir)}</div></div>
+    `;
+
+    const limit = state.ledgerShowAll ? d.filtered.length : 300;
+    const shown = d.filtered.slice(0, limit);
+
+    const bodyHtml = shown.map((t, i) => d.isKasda ? `
+      <tr>
+        <td>${i + 1}</td>
+        <td>${formatDateShort(t.date)}</td>
+        <td>${escapeHtml(t.uraian)}</td>
+        <td>${escapeHtml(t.bukti)}</td>
+        <td>${escapeHtml(t.skpd)}</td>
+        <td class="num">${t.penerimaan ? formatIDR(t.penerimaan) : '-'}</td>
+        <td class="num">${t.pengeluaran ? formatIDR(t.pengeluaran) : '-'}</td>
+        <td class="num"><strong>${formatIDR(t.saldo)}</strong></td>
+      </tr>
+    ` : `
+      <tr>
+        <td>${i + 1}</td>
+        <td>${formatDateShort(t.date)}</td>
+        <td>${escapeHtml(t.arsip)}</td>
+        <td>${escapeHtml(t.kodeTx)}</td>
+        <td>${escapeHtml(t.keterangan)}</td>
+        <td class="num">${t.pengeluaran ? formatIDR(t.pengeluaran) : '-'}</td>
+        <td class="num">${t.penerimaan ? formatIDR(t.penerimaan) : '-'}</td>
+        <td class="num"><strong>${formatIDR(t.saldo)}</strong></td>
+      </tr>
+    `).join('');
+
+    document.getElementById('ledgerTable').innerHTML = `
+      <thead><tr>${d.headers.map((h, idx) => `<th class="${idx >= 5 ? 'num' : ''}">${escapeHtml(h)}</th>`).join('')}</tr></thead>
+      <tbody>${bodyHtml || '<tr><td colspan="8" style="text-align:center;padding:24px;">Tidak ada transaksi pada rentang ini.</td></tr>'}</tbody>
+    `;
+
+    const noteEl = document.getElementById('ledgerFooterNote');
+    if (d.filtered.length > limit) {
+      noteEl.innerHTML = `<span>Menampilkan ${limit} dari ${d.filtered.length.toLocaleString('id-ID')} transaksi.</span><button type="button" class="btn btn-outline btn-sm" id="btnLedgerShowAll">Tampilkan Semua (${d.filtered.length.toLocaleString('id-ID')})</button>`;
+      document.getElementById('btnLedgerShowAll').addEventListener('click', () => { state.ledgerShowAll = true; renderLedger(); });
+    } else {
+      noteEl.innerHTML = `<span>Total: ${d.filtered.length.toLocaleString('id-ID')} transaksi.</span>`;
+    }
+  }
+
+  // VIEW 6: Settings
   function fillSettingsForm() {
     const p = state.pejabat;
     document.getElementById('cfgBudNama').value = p.budNama || '';
