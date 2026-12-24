@@ -1343,7 +1343,7 @@
     return { sheetName: 'RKUD', bankTag: 'RKUD' };
   }
 
-  async function callGeminiVisionOnImage(apiKey, base64Data, mimeType) {
+  async function callGeminiVisionOnImage(apiKey, base64Data, mimeType, progEl) {
     const prompt = `Ekstrak tabel transaksi REKENING KORAN GIRO BANK PAPUA pada gambar ini (jika gambar terbalik/180 derajat, tetap baca dengan benar).
 Kembalikan JSON valid dengan format persis berikut:
 {
@@ -1368,24 +1368,43 @@ Aturan:
 - dk adalah "D" (Debet/Keluar) atau "K" (Kredit/Masuk).
 - Jangan masukkan baris SALDO AWAL atau ringkasan footer MUTASI DB/MUTASI KR.`;
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{
-          parts: [
-            { text: prompt },
-            { inline_data: { mime_type: mimeType, data: base64Data } }
-          ]
-        }],
-        generationConfig: { response_mime_type: 'application/json', temperature: 0 }
-      })
-    });
-    const json = await resp.json();
-    if (!resp.ok) throw new Error(json.error?.message || 'Gagal memanggil Gemini API');
-    const txt = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-    return JSON.parse(txt);
+    const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+    const waitMs = ms => new Promise(r => setTimeout(r, ms));
+    let lastErr = 'Gagal memanggil Gemini API';
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const model = models[attempt % models.length];
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      try {
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: prompt },
+                { inline_data: { mime_type: mimeType, data: base64Data } }
+              ]
+            }],
+            generationConfig: { response_mime_type: 'application/json', temperature: 0 }
+          })
+        });
+        const json = await resp.json();
+        if (resp.ok) {
+          const txt = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+          return JSON.parse(txt);
+        }
+        lastErr = json.error?.message || `HTTP ${resp.status}`;
+        const transient = resp.status === 429 || resp.status === 503 || /high demand|overloaded|try again/i.test(lastErr);
+        if (!transient && attempt >= 2) break;
+      } catch (e) {
+        lastErr = e.message;
+      }
+      const delay = (attempt + 1) * 2500;
+      if (progEl) progEl.textContent = `Server AI padat, mencoba ulang otomatis (${attempt + 1}/5)...`;
+      await waitMs(delay);
+    }
+    throw new Error(lastErr);
   }
 
   document.getElementById('btnStartScan').addEventListener('click', async () => {
@@ -1435,7 +1454,7 @@ Aturan:
       for (let i = 0; i < imageTasks.length; i++) {
         const task = imageTasks[i];
         prog.textContent = `Membaca ${task.label} (${i + 1}/${imageTasks.length})...`;
-        const parsed = await callGeminiVisionOnImage(apiKey, task.base64, task.mime);
+        const parsed = await callGeminiVisionOnImage(apiKey, task.base64, task.mime, prog);
         if (parsed.no_rekening) lastAcc = parsed.no_rekening;
         const target = mapAccountNumberToSheet(parsed.no_rekening || lastAcc);
         for (const r of (parsed.rows || [])) {
