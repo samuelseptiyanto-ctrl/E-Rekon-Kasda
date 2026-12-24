@@ -1080,9 +1080,9 @@
       state.selectedPeriodKey = okt ? okt.key : (periods[periods.length - 1]?.key || null);
       switchView('ba');
     } catch (err) {
-      console.warn('GAS fetch gagal (pastikan GAS sudah di-redeploy dengan ?action=dataset):', err);
-      titleEl.textContent = 'Mode Upload Excel';
-      subEl.textContent = 'Klik atau seret file .xlsx ke sini';
+      console.warn('GAS fetch gagal:', err);
+      titleEl.textContent = 'Gagal Konek Google Sheets';
+      subEl.textContent = 'Pastikan Deployment GAS disetel Akses: "Siapa saja" (Anyone), atau pilih file .xlsx.';
     }
   }
 
