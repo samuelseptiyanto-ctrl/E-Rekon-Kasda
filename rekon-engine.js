@@ -1544,3 +1544,52 @@ function exportPBWorkbook(pbReport, datasetYear) {
 
   XLSX.writeFile(wb, `Rekap_PB_BKU_Kasda_${datasetYear}.xlsx`);
 }
+
+/**
+ * Generate and download a clean Excel import template (.xlsx) with all 6 required sheets.
+ */
+function downloadImportTemplate() {
+  if (typeof XLSX === 'undefined') {
+    alert('Library SheetJS (XLSX) belum termuat.');
+    return;
+  }
+  const wb = XLSX.utils.book_new();
+
+  // 1. BUKU PEMBANTU KASDA
+  const kasdaAoA = [
+    ['PEMERINTAH KABUPATEN TELUK WONDAMA'],
+    ['BUKU BESAR PEMBANTU KAS DAERAH'],
+    [],
+    [],
+    ['KODE REKENING', '', ': 1.1.01.01.01.0001'],
+    ['NAMA REKENING', '', ': Kas di Kas Daerah'],
+    [],
+    [],
+    ['Tanggal', 'Bulan', 'Uraian', 'Ref', 'No. Bukti/ Dok. Sumber', 'SKPD', 'Debit', 'Kredit', 'Saldo'],
+    ['01/01/2026', 'Januari', '1.1.01.01.01.0001 - Kas di Kas Daerah', 'Saldo Awal Tahun', '-', '', 0, 0, 0],
+    ['02/01/2026', 'Januari', 'Contoh Penerimaan (DAU/STS)', '92.07/11.0/000001/JUR-PEND/STS/...', '92.07/42.0/000001/STS/...', 'Badan Pengelolaan Keuangan dan Aset Daerah', 1000000, 0, 1000000],
+    ['05/01/2026', 'Januari', 'Contoh Pengeluaran (SP2D LS/GU/TU)', '92.07/11.0/000001/JUR-BLJ/SP2D-LS/...', '92.07/04.0/000001/LS/...', 'Dinas Contoh', 0, 500000, 500000]
+  ];
+  const wsKasda = XLSX.utils.aoa_to_sheet(kasdaAoA);
+  wsKasda['!cols'] = [{ wch: 13 }, { wch: 12 }, { wch: 45 }, { wch: 36 }, { wch: 36 }, { wch: 30 }, { wch: 18 }, { wch: 18 }, { wch: 18 }];
+  XLSX.utils.book_append_sheet(wb, wsKasda, 'BUKU PEMBANTU KASDA');
+
+  // 2-6. 5 Rekening Koran Sheets
+  for (const acc of BANK_ACCOUNTS) {
+    const bankAoA = [
+      [],
+      ['', 'No. Rekening', '', acc.label],
+      ['', 'Nama', '', 'RKUD KAB TELUK WONDAMA'],
+      [],
+      ['No.', '', 'Tgl. Transaksi', 'Time Stamp', 'No. Arsip', 'Kode TX', 'Keterangan', 'Mutasi Debet', 'Mutasi Kredit', 'Saldo', 'D/K', 'UserId', 'Cab Lok', acc.key],
+      ['', 'SALDO AWAL', '', '', '', '', '', '', '', 0, 'K', '', '', ''],
+      [1, '', '02/01/2026', 'Januari', 'i962900001', '296', 'Contoh Penerimaan Bank (Kredit)', 0, 1000000, 1000000, 'K', 'i9629', '302', acc.key],
+      [2, '', '05/01/2026', 'Januari', 'SIPD000001', '199', '92.07/04.0/000001/LS/... Contoh Pengeluaran Bank (Debet)', 500000, 0, 500000, 'K', 'SIPD1', '100', acc.key]
+    ];
+    const wsBank = XLSX.utils.aoa_to_sheet(bankAoA);
+    wsBank['!cols'] = [{ wch: 6 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 9 }, { wch: 48 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 6 }, { wch: 10 }, { wch: 10 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, wsBank, acc.sheetName);
+  }
+
+  XLSX.writeFile(wb, 'Template_Import_Rekon_Kasda_2026.xlsx');
+}

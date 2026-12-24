@@ -93,6 +93,7 @@
     fileInput.click();
   });
   document.getElementById('btnHeroUpload').addEventListener('click', () => fileInput.click());
+  document.getElementById('btnDownloadTemplate').addEventListener('click', downloadImportTemplate);
   dropZone.addEventListener('click', () => fileInput.click());
 
   dropZone.addEventListener('dragover', e => {
