@@ -94,6 +94,10 @@
   });
   document.getElementById('btnHeroUpload').addEventListener('click', () => fileInput.click());
   document.getElementById('btnDownloadTemplate').addEventListener('click', downloadImportTemplate);
+  document.getElementById('btnSidebarTemplate').addEventListener('click', e => {
+    e.stopPropagation();
+    downloadImportTemplate();
+  });
   dropZone.addEventListener('click', () => fileInput.click());
 
   dropZone.addEventListener('dragover', e => {
