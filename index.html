@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rekon Kasda — Kabupaten Teluk Wondama 2026</title>
+  <link rel="stylesheet" href="styles.css" />
+  <!-- SheetJS for reading & exporting .xlsx files directly in browser -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar no-print">
+      <div class="brand">
+        <div class="brand-badge">RK</div>
+        <div>
+          <div class="brand-title">REKON KASDA</div>
+          <div class="brand-sub">Kab. Teluk Wondama</div>
+        </div>
+      </div>
+
+      <!-- Upload Box -->
+      <div class="upload-card" id="dropZone">
+        <input type="file" id="fileInput" accept=".xlsx,.xls" hidden />
+        <div class="upload-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        <div class="upload-title" id="fileStatusTitle">Muat File Excel Rekon</div>
+        <div class="upload-sub" id="fileStatusSub">Klik atau seret file .xlsx ke sini</div>
+        <button type="button" class="btn btn-primary btn-sm" id="btnChooseFile">Pilih File Excel</button>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-view="ba">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>Berita Acara Rekon</span>
+        </button>
+        <button class="nav-item" data-view="rekap">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Rekapitulasi Periode</span>
+        </button>
+        <button class="nav-item" data-view="mutasi">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Analisa Selisih & Mutasi</span>
+        </button>
+        <button class="nav-item" data-view="pb">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <span>Rekap P/B &amp; BKU</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Pejabat & Format BA</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer" id="dataSummaryBox" style="display:none;">
+        <div class="summary-row"><span>Rentang Data</span><strong id="sumDateRange">-</strong></div>
+        <div class="summary-row"><span>Kasda (Baris)</span><strong id="sumKasdaCount">0</strong></div>
+        <div class="summary-row"><span>Rek. Koran (Baris)</span><strong id="sumBankCount">0</strong></div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Empty State before Excel loaded -->
+      <section id="emptyState" class="empty-state no-print">
+        <div class="empty-card">
+          <div class="empty-badge">SIAP REKONSILIASI 2026</div>
+          <h1>Aplikasi Berita Acara Rekonsiliasi Kas Daerah</h1>
+          <p>
+            Unggah file <strong>Berita Acara Rekon Kas Daerah 2026.xlsx</strong> untuk menghasilkan Berita Acara Rekonsiliasi secara otomatis dari <strong>1 Januari 2026 s.d. tanggal terkini</strong> dalam mode <strong>Harian, Bulanan (termasuk Oktober, November, Desember), Triwulanan, Semesteran, dan Tahunan</strong>.
+          </p>
+          <div class="empty-actions">
+            <button type="button" class="btn btn-primary btn-lg" id="btnHeroUpload">
+              Pilih File Berita Acara Rekon Kas Daerah 2026.xlsx
+            </button>
+          </div>
+          <div class="empty-features">
+            <div class="feat"><strong>5 Rekening Koran</strong><span>RKUD, Otsus Umum, Otsus Khusus, DTI, DBH Migas</span></div>
+            <div class="feat"><strong>Auto Deteksi Selisih</strong><span>Pemindahbukuan (P/B) &amp; Koreksi Mutasi otomatis</span></div>
+            <div class="feat"><strong>Ekspor Excel &amp; PDF</strong><span>Format identik BA Rekon September + Batch Okt–Des</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 1: BERITA ACARA REKON -->
+      <section id="view-ba" class="view-section" style="display:none;">
+        <div class="toolbar no-print">
+          <div class="toolbar-left">
+            <div class="period-tabs" id="periodModeTabs">
+              <button class="tab-btn" data-mode="harian">Harian</button>
+              <button class="tab-btn active" data-mode="bulanan">Bulanan</button>
+              <button class="tab-btn" data-mode="triwulanan">Triwulanan</button>
+              <button class="tab-btn" data-mode="semesteran">Semesteran</button>
+              <button class="tab-btn" data-mode="tahunan">Tahunan</button>
+              <button class="tab-btn" data-mode="kustom">Kustom</button>
+            </div>
+            <div class="period-controls" id="periodControls"></div>
+          </div>
+          <div class="toolbar-right">
+            <button type="button" class="btn btn-outline" id="btnAddSelisihManual">+ Tambah Selisih Manual</button>
+            <button type="button" class="btn btn-outline" id="btnPrintBA">Print / Cetak PDF</button>
+            <button type="button" class="btn btn-primary" id="btnExportSingleXlsx">Ekspor BA (.xlsx)</button>
+          </div>
+        </div>
+
+        <!-- KPI Summary Strip -->
+        <div class="kpi-strip no-print" id="baKpiStrip"></div>
+
+        <!-- Official Berita Acara Paper -->
+        <div class="ba-paper" id="baPaper">
+          <!-- Dynamically rendered BA matching Excel format -->
+        </div>
+      </section>
+
+      <!-- VIEW 2: REKAPITULASI PERIODE -->
+      <section id="view-rekap" class="view-section" style="display:none;">
+        <div class="section-header">
+          <div>
+            <h2>Rekapitulasi Rekon Kasda (Januari s.d. Tanggal Terkini)</h2>
+            <p>Ringkasan Saldo Awal, Penerimaan, Pengeluaran, dan Saldo Akhir per periode.</p>
+          </div>
+          <div class="header-actions no-print">
+            <button type="button" class="btn btn-outline" id="btnPrintRekap">Print / Cetak PDF</button>
+            <button type="button" class="btn btn-outline" id="btnExportOktNovDes">Ekspor BA Okt, Nov, Des (.xlsx)</button>
+            <button type="button" class="btn btn-primary" id="btnExportAllBulan">Ekspor Semua 12 Bulan (.xlsx)</button>
+          </div>
+        </div>
+
+        <div class="rekap-tabs no-print" id="rekapModeTabs">
+          <button class="tab-btn active" data-rekap="bulanan">Bulanan (Jan–Des)</button>
+          <button class="tab-btn" data-rekap="triwulanan">Triwulanan (TW I–IV)</button>
+          <button class="tab-btn" data-rekap="semesteran">Semesteran (Smt I–II)</button>
+          <button class="tab-btn" data-rekap="tahunan">Tahunan (2026)</button>
+          <button class="tab-btn" data-rekap="harian">Harian (Semua Hari Aktif)</button>
+        </div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table class="data-table" id="rekapTable"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: ANALISA SELISIH & MUTASI -->
+      <section id="view-mutasi" class="view-section" style="display:none;">
+        <div class="section-header">
+          <div>
+            <h2>Analisa Selisih &amp; Mutasi Rekening</h2>
+            <p id="mutasiSubtitle">Rincian transaksi Pemindahbukuan (P/B), Koreksi, dan transaksi belum tercatat pada periode terpilih.</p>
+          </div>
+          <div class="header-actions no-print">
+            <select id="mutasiFilterType" class="form-select">
+              <option value="all">Semua Item Selisih</option>
+              <option value="internal">Pemindahbukuan / Koreksi Internal</option>
+              <option value="bank_only">Hanya di Rekening Koran</option>
+              <option value="kasda_only">Hanya di Buku Pembantu Kasda</option>
+            </select>
+            <input type="text" id="mutasiSearch" class="form-input" placeholder="Cari keterangan / nominal..." />
+            <button type="button" class="btn btn-outline" id="btnPrintMutasi">Print / Cetak PDF</button>
+          </div>
+        </div>
+        <div id="mutasiRecommendations" class="card" style="margin-bottom:14px; display:none;"></div>
+        <div class="card">
+          <div class="table-wrap">
+            <table class="data-table" id="mutasiTable"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: REKAP P/B & HISTORI BKU -->
+      <section id="view-pb" class="view-section" style="display:none;">
+        <div class="section-header">
+          <div>
+            <h2>Rekapitulasi Pemindahbukuan (P/B) &amp; Histori BKU</h2>
+            <p>Cek keseimbangan Debet &amp; Kredit mutasi antar-rekening dari Januari s.d. tanggal terkini beserta buku kas historisnya.</p>
+          </div>
+          <div class="header-actions no-print">
+            <select id="pbModeFilter" class="form-select">
+              <option value="pure_pb" selected>Khusus P/B Surat BKAD (Tanpa Jasa Giro &amp; Dobel Pajak)</option>
+              <option value="all_internal">Semua P/B, Koreksi &amp; Jasa Giro Internal</option>
+            </select>
+            <select id="pbBankFilter" class="form-select">
+              <option value="ALL">Semua 5 Rekening Koran</option>
+              <option value="RKUD">3020106013783 - RKUD</option>
+              <option value="OTSUS_UMUM">3020106000052 - OTSUS UMUM</option>
+              <option value="OTSUS_KHUSUS">3020106000063 - OTSUS KHUSUS</option>
+              <option value="DTI">3020106000122 - DTI</option>
+              <option value="DBH_MIGAS">3020106000096 - DBH MIGAS</option>
+            </select>
+            <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600; cursor:pointer; background:#fff; border:1px solid var(--border); padding:6px 10px; border-radius:6px;">
+              <input type="checkbox" id="pbExcludeJanSalur" checked />
+              <span>Kecualikan P/B Januari &amp; Penyaluran Pusat</span>
+            </label>
+            <button type="button" class="btn btn-outline" id="btnPrintPB">Print / Cetak PDF</button>
+            <button type="button" class="btn btn-primary" id="btnExportPB">Ekspor Rekap P/B &amp; BKU (.xlsx)</button>
+          </div>
+        </div>
+
+        <div class="kpi-strip" id="pbKpiStrip"></div>
+
+        <div class="card" style="margin-bottom:16px;">
+          <h3 style="margin:0 0 10px; font-size:15px;">Posisi Peminjaman / Mutasi P/B per Rekening (Identifikasi Pinjaman Antar-Rekening)</h3>
+          <div class="table-wrap">
+            <table class="data-table" id="pbAccountTable"></table>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:16px;">
+          <h3 style="margin:0 0 6px; font-size:15px;">Identifikasi Penyaluran vs Peminjaman &amp; Pengembalian (Otsus, DTI, DBH Migas)</h3>
+          <p style="margin:0 0 10px; font-size:12.5px; color:var(--text-muted);">Memisahkan <strong>Penyaluran Dana dari RKUD</strong> dengan <strong>P/B Keluar (Pinjaman)</strong> dan <strong>Pengembalian Masuk</strong> untuk mengecek apakah dana yang dipinjam antar-rekening sudah klop / kembali seluruhnya.</p>
+          <div class="table-wrap">
+            <table class="data-table" id="pbLoanTable"></table>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:16px;">
+          <h3 style="margin:0 0 10px; font-size:15px;">Ringkasan P/B per Bulan (Januari s.d. Terkini)</h3>
+          <div class="table-wrap">
+            <table class="data-table" id="pbMonthlyTable"></table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <h3 style="margin:0; font-size:15px;">Histori BKU Pemindahbukuan (Ceklis untuk Hapus Data yang Tidak Perlu)</h3>
+            <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <input type="text" id="pbSearch" class="form-input" placeholder="Cari tanggal, BAPENDA, no surat, nominal..." style="min-width:250px;" />
+              <button type="button" class="btn btn-outline btn-sm" id="btnPbDeleteSelected" style="color:#dc2626; border-color:#fca5a5;">Hapus Terpilih (<span id="pbSelectedCount">0</span>)</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnPbRestoreAll" style="display:none;">Pulihkan Terhapus (<span id="pbExcludedCount">0</span>)</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="max-height:540px; overflow-y:auto;">
+            <table class="data-table" id="pbBkuTable"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: PENGATURAN PEJABAT -->
+      <section id="view-settings" class="view-section no-print" style="display:none;">
+        <div class="section-header">
+          <div>
+            <h2>Pengaturan Pejabat &amp; Format Berita Acara</h2>
+            <p>Data ini digunakan pada header dan kolom tanda tangan Berita Acara (tersimpan otomatis di browser).</p>
+          </div>
+        </div>
+        <div class="card form-grid-card">
+          <div class="form-section">
+            <h3>1. Bendahara Umum Daerah (BUD)</h3>
+            <label>Nama Lengkap &amp; Gelar<input type="text" id="cfgBudNama" class="form-input" /></label>
+            <label>NIP<input type="text" id="cfgBudNip" class="form-input" /></label>
+            <label>Alamat<input type="text" id="cfgBudAlamat" class="form-input" /></label>
+          </div>
+          <div class="form-section">
+            <h3>2. Kuasa Bendahara Umum Daerah</h3>
+            <label>Nama Lengkap &amp; Gelar<input type="text" id="cfgKuasaNama" class="form-input" /></label>
+            <label>NIP<input type="text" id="cfgKuasaNip" class="form-input" /></label>
+            <label>Alamat<input type="text" id="cfgKuasaAlamat" class="form-input" /></label>
+          </div>
+          <div class="form-section">
+            <h3>3. Pemegang Rekening Kas Daerah</h3>
+            <label>Nama Bank<input type="text" id="cfgBankNama" class="form-input" /></label>
+            <label>Alamat Bank<input type="text" id="cfgBankAlamat" class="form-input" /></label>
+            <label>Nama Pejabat Bank (Penandatangan)<input type="text" id="cfgBankPejabat" class="form-input" /></label>
+            <label>Jabatan Pejabat Bank<input type="text" id="cfgBankJabatan" class="form-input" /></label>
+          </div>
+          <div class="form-section">
+            <h3>4. Pengaturan Dokumen BA</h3>
+            <label>Tempat / Kota Penandatanganan<input type="text" id="cfgTempat" class="form-input" /></label>
+            <label>Tanggal Berita Acara (opsional, kosongkan untuk tanggal cetak)<input type="text" id="cfgTglBa" class="form-input" placeholder="cth: 31 Oktober 2026" /></label>
+            <label>Jam Rekonsiliasi<input type="text" id="cfgJamBa" class="form-input" placeholder="cth: 10.00 WIT" /></label>
+            <div class="form-actions">
+              <button type="button" class="btn btn-primary" id="btnSaveSettings">Simpan Pengaturan</button>
+              <button type="button" class="btn btn-outline" id="btnResetSettings">Reset Default</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal Tambah Selisih Manual -->
+  <div class="modal-backdrop no-print" id="modalSelisih" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Tambah Penjelasan Selisih Manual</h3>
+        <button type="button" class="modal-close" id="btnCloseModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <label>Bagian BA
+          <select id="manSection" class="form-select">
+            <option value="saldo_awal">5. Saldo Awal</option>
+            <option value="penerimaan" selected>6. Penerimaan</option>
+            <option value="pengeluaran">7. Pengeluaran</option>
+            <option value="saldo_akhir">8. Saldo Akhir</option>
+          </select>
+        </label>
+        <label>Tanggal Transaksi
+          <input type="date" id="manTanggal" class="form-input" />
+        </label>
+        <label>Keterangan / Uraian Selisih
+          <input type="text" id="manKeterangan" class="form-input" placeholder="cth: P/B Sesuai Surat BKAD No..." />
+        </label>
+        <label>Penyesuaian Kolom RKUD / Bank (Rp, gunakan minus jika mengurangi)
+          <input type="number" step="0.01" id="manRkud" class="form-input" value="0" />
+        </label>
+        <label>Penyesuaian Kolom Buku Pembantu Kasda (Rp)
+          <input type="number" step="0.01" id="manKasda" class="form-input" value="0" />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnCancelModal">Batal</button>
+        <button type="button" class="btn btn-primary" id="btnSaveManualSelisih">Tambahkan</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="rekon-engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

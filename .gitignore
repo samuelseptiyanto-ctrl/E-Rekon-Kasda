@@ -1,0 +1,6 @@
+# Jangan unggah file data keuangan Excel/PDF ke repositori publik GitHub
+*.xlsx
+*.xls
+*.pdf
+.DS_Store
+Thumbs.db
