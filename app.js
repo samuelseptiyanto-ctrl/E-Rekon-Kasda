@@ -5,6 +5,7 @@
   const STORAGE_PEJABAT = 'rekon_kasda_pejabat_v1';
   const STORAGE_MANUAL = 'rekon_kasda_manual_v1';
   const STORAGE_PB_EXCLUDED = 'rekon_kasda_pb_excluded_v1';
+  const STORAGE_GEMINI_KEY = 'rekon_kasda_gemini_key_v1';
   const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbymAJNgQH4mYNArGFApNE-VGzXVsC04HcfcRw-HjvxYZS7nziOvjBig7MP0LcXFHcxvyQ/exec';
 
   const state = {
@@ -195,6 +196,9 @@
     } else if (viewName === 'ledger' && state.dataset) {
       initLedgerDates();
       renderLedger();
+    } else if (viewName === 'scan') {
+      const savedKey = localStorage.getItem(STORAGE_GEMINI_KEY) || '';
+      document.getElementById('scanGeminiKey').value = savedKey;
     } else if (viewName === 'settings') {
       fillSettingsForm();
     }
@@ -1322,7 +1326,211 @@
     }
   }
 
-  // VIEW 6: Settings
+  // VIEW 6: Impor PDF / Foto Rekening Koran via Gemini Vision
+  const scanParsedRows = [];
+
+  document.getElementById('scanGeminiKey').addEventListener('change', e => {
+    localStorage.setItem(STORAGE_GEMINI_KEY, e.target.value.trim());
+  });
+
+  function mapAccountNumberToSheet(accNumStr) {
+    const clean = String(accNumStr || '').replace(/\s+/g, '');
+    if (clean.includes('3020106013783')) return { sheetName: 'RKUD', bankTag: 'RKUD' };
+    if (clean.includes('3020106000052')) return { sheetName: 'OTSUS UMUM', bankTag: 'OTSUS_UMUM' };
+    if (clean.includes('3020106000063')) return { sheetName: 'OTSUS KHUSUS', bankTag: 'OTSUS_KHUSUS' };
+    if (clean.includes('3020106000122')) return { sheetName: 'DTI', bankTag: 'DTI' };
+    if (clean.includes('3020106000096')) return { sheetName: 'DBH MIGAS OTSUS', bankTag: 'DBH_MIGAS' };
+    return { sheetName: 'RKUD', bankTag: 'RKUD' };
+  }
+
+  async function callGeminiVisionOnImage(apiKey, base64Data, mimeType) {
+    const prompt = `Ekstrak tabel transaksi REKENING KORAN GIRO BANK PAPUA pada gambar ini (jika gambar terbalik/180 derajat, tetap baca dengan benar).
+Kembalikan JSON valid dengan format persis berikut:
+{
+  "no_rekening": "3020106013783",
+  "rows": [
+    {
+      "no": 1,
+      "tgl": "22/12/2026",
+      "arsip": "SIPD853075",
+      "kode": "199",
+      "keterangan": "92.07/04.0/000546/LS/4.01.0.00.0.00.01.0000/PPR1/12/2026",
+      "mutasi": 48000000.00,
+      "dk": "D",
+      "saldo": 9771100783.39,
+      "userid": "SIPD1",
+      "cab": "100"
+    }
+  ]
+}
+Aturan:
+- Mutasi dan saldo harus berupa angka desimal (tanpa pemisah ribuan koma).
+- dk adalah "D" (Debet/Keluar) atau "K" (Kredit/Masuk).
+- Jangan masukkan baris SALDO AWAL atau ringkasan footer MUTASI DB/MUTASI KR.`;
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: mimeType, data: base64Data } }
+          ]
+        }],
+        generationConfig: { response_mime_type: 'application/json', temperature: 0 }
+      })
+    });
+    const json = await resp.json();
+    if (!resp.ok) throw new Error(json.error?.message || 'Gagal memanggil Gemini API');
+    const txt = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+    return JSON.parse(txt);
+  }
+
+  document.getElementById('btnStartScan').addEventListener('click', async () => {
+    const apiKey = document.getElementById('scanGeminiKey').value.trim();
+    const files = Array.from(document.getElementById('scanFileInput').files || []);
+    if (!apiKey) { alert('Masukkan Gemini API Key terlebih dahulu.'); return; }
+    if (!files.length) { alert('Pilih minimal 1 file PDF atau Foto rekening koran.'); return; }
+    localStorage.setItem(STORAGE_GEMINI_KEY, apiKey);
+
+    scanParsedRows.length = 0;
+    const prog = document.getElementById('scanProgressText');
+    const btnScan = document.getElementById('btnStartScan');
+    const btnSave = document.getElementById('btnSaveScanToSheet');
+    btnScan.disabled = true;
+    btnSave.disabled = true;
+
+    try {
+      const imageTasks = [];
+      for (const file of files) {
+        if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+          if (typeof pdfjsLib === 'undefined') throw new Error('Library pdf.js belum termuat.');
+          pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          const buf = await file.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+          for (let p = 1; p <= pdf.numPages; p++) {
+            prog.textContent = `Merender halaman PDF ${p}/${pdf.numPages}...`;
+            const page = await pdf.getPage(p);
+            const vp = page.getViewport({ scale: 1.8 });
+            const canvas = document.createElement('canvas');
+            canvas.width = vp.width;
+            canvas.height = vp.height;
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+            imageTasks.push({ label: `${file.name} (Hal ${p})`, mime: 'image/jpeg', base64: dataUrl.split(',')[1] });
+          }
+        } else {
+          const base64 = await new Promise(resolve => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result.split(',')[1]);
+            r.readAsDataURL(file);
+          });
+          imageTasks.push({ label: file.name, mime: file.type || 'image/jpeg', base64 });
+        }
+      }
+
+      let lastAcc = '3020106013783';
+      for (let i = 0; i < imageTasks.length; i++) {
+        const task = imageTasks[i];
+        prog.textContent = `Membaca ${task.label} (${i + 1}/${imageTasks.length})...`;
+        const parsed = await callGeminiVisionOnImage(apiKey, task.base64, task.mime);
+        if (parsed.no_rekening) lastAcc = parsed.no_rekening;
+        const target = mapAccountNumberToSheet(parsed.no_rekening || lastAcc);
+        for (const r of (parsed.rows || [])) {
+          const isD = String(r.dk || 'D').toUpperCase().startsWith('D');
+          const amt = Number(r.mutasi) || 0;
+          scanParsedRows.push({
+            sheetName: target.sheetName,
+            bankTag: target.bankTag,
+            tgl: r.tgl || '',
+            arsip: r.arsip || '',
+            kode: r.kode || '',
+            keterangan: r.keterangan || '',
+            debet: isD ? amt : 0,
+            kredit: !isD ? amt : 0,
+            saldo: Number(r.saldo) || 0,
+            userid: r.userid || '',
+            cab: r.cab || ''
+          });
+        }
+      }
+
+      // Render summary & preview
+      const bySheet = new Map();
+      for (const r of scanParsedRows) {
+        if (!bySheet.has(r.sheetName)) bySheet.set(r.sheetName, { count: 0, debet: 0, kredit: 0 });
+        const acc = bySheet.get(r.sheetName);
+        acc.count++;
+        acc.debet = round2(acc.debet + r.debet);
+        acc.kredit = round2(acc.kredit + r.kredit);
+      }
+
+      const sumCard = document.getElementById('scanSummaryCard');
+      sumCard.style.display = 'block';
+      sumCard.innerHTML = `
+        <h3 style="margin:0 0 8px; font-size:15px;">Ringkasan Hasil Pembacaan per Rekening (${scanParsedRows.length} baris)</h3>
+        <table class="data-table">
+          <thead><tr><th>Sheet Tujuan</th><th class="num">Jml Baris</th><th class="num">Total Mutasi Debet</th><th class="num">Total Mutasi Kredit</th></tr></thead>
+          <tbody>
+            ${Array.from(bySheet.entries()).map(([s, v]) => `<tr><td><strong>${escapeHtml(s)}</strong></td><td class="num">${v.count}</td><td class="num">${formatIDR(v.debet)}</td><td class="num">${formatIDR(v.kredit)}</td></tr>`).join('')}
+          </tbody>
+        </table>
+      `;
+
+      document.getElementById('scanPreviewCard').style.display = 'block';
+      document.getElementById('scanPreviewTable').innerHTML = `
+        <thead><tr><th>Sheet Tujuan</th><th>Tanggal</th><th>No. Arsip</th><th>Keterangan</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Saldo</th></tr></thead>
+        <tbody>${scanParsedRows.map(r => `<tr><td><strong>${escapeHtml(r.sheetName)}</strong></td><td>${escapeHtml(r.tgl)}</td><td>${escapeHtml(r.arsip)}</td><td>${escapeHtml(r.keterangan)}</td><td class="num">${r.debet ? formatIDR(r.debet) : '-'}</td><td class="num">${r.kredit ? formatIDR(r.kredit) : '-'}</td><td class="num">${formatIDR(r.saldo)}</td></tr>`).join('')}</tbody>
+      `;
+
+      prog.textContent = `Selesai! ${scanParsedRows.length} transaksi siap disimpan.`;
+      btnSave.disabled = scanParsedRows.length === 0;
+    } catch (err) {
+      alert('Gagal membaca dokumen: ' + err.message);
+      prog.textContent = 'Error: ' + err.message;
+    } finally {
+      btnScan.disabled = false;
+    }
+  });
+
+  document.getElementById('btnSaveScanToSheet').addEventListener('click', async () => {
+    if (!scanParsedRows.length) return;
+    const prog = document.getElementById('scanProgressText');
+    const btnSave = document.getElementById('btnSaveScanToSheet');
+    btnSave.disabled = true;
+
+    try {
+      const grouped = new Map();
+      for (const r of scanParsedRows) {
+        const key = `${r.sheetName}|${r.bankTag}`;
+        if (!grouped.has(key)) grouped.set(key, []);
+        grouped.get(key).push(r);
+      }
+      const msgs = [];
+      for (const [key, rows] of grouped.entries()) {
+        const [sheetName, bankTag] = key.split('|');
+        prog.textContent = `Menyimpan ke sheet ${sheetName}...`;
+        const resp = await fetch(DEFAULT_GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'appendBankScan', sheetName, bankTag, rows })
+        });
+        const res = await resp.json();
+        if (!res.success) throw new Error(res.message || 'Gagal menyimpan');
+        msgs.push(`${sheetName}: +${res.inserted} baru (${res.skipped} duplikat dilewati)`);
+      }
+      alert('Berhasil disimpan ke Google Sheets!\n\n' + msgs.join('\n'));
+      prog.textContent = 'Tersimpan! Memuat ulang data...';
+      await loadFromGasApi();
+    } catch (err) {
+      alert('Gagal menyimpan ke Google Sheets: ' + err.message);
+      btnSave.disabled = false;
+    }
+  });
+
+  // VIEW 7: Settings
   function fillSettingsForm() {
     const p = state.pejabat;
     document.getElementById('cfgBudNama').value = p.budNama || '';

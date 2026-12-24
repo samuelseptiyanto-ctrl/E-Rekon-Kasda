@@ -28,6 +28,7 @@ function doPost(e) {
     else if (body.action === 'savePbExcluded') result = savePbExcludedIds(body.data);
     else if (body.action === 'writeBA') result = writeBASheetToSpreadsheet(body.sheetName, body.rows);
     else if (body.action === 'importSheet') result = importSheetData(body.sheetName, body.rows, body.clearFirst);
+    else if (body.action === 'appendBankScan') result = appendBankTransactions(body.sheetName, body.bankTag, body.rows);
     return ContentService
       .createTextOutput(JSON.stringify(result))
       .setMimeType(ContentService.MimeType.JSON);
@@ -409,6 +410,102 @@ function importSheetData(sheetName, rows, clearFirst) {
     const startRow = clearFirst ? 1 : (sh.getLastRow() + 1);
     sh.getRange(startRow, 1, padded.length, maxCols).setValues(padded);
     return { success: true, written: padded.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Menambahkan baris hasil scan PDF / Foto Rekening Koran Bank Papua ke sheet masing-masing
+ * dengan pengecekan anti-duplikat berdasarkan No. Arsip + Tanggal + Nominal.
+ */
+function appendBankTransactions(sheetName, bankTag, rows) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sh = ss.getSheetByName(sheetName);
+    if (!sh) return { success: false, message: 'Sheet "' + sheetName + '" tidak ditemukan.' };
+    if (!rows || rows.length === 0) return { success: true, inserted: 0, skipped: 0 };
+
+    const existing = sh.getDataRange().getValues();
+    let hIdx = -1;
+    for (let i = 0; i < Math.min(20, existing.length); i++) {
+      const low = existing[i].map(c => String(c).trim().toLowerCase());
+      if (low.some(c => c.indexOf('tgl. transaksi') !== -1 || c === 'tgl transaksi')) {
+        hIdx = i;
+        break;
+      }
+    }
+    if (hIdx === -1) return { success: false, message: 'Header "Tgl. Transaksi" tidak ditemukan di ' + sheetName };
+
+    const hdr = existing[hIdx].map(c => String(c).trim().toLowerCase());
+    const cTgl = hdr.findIndex(c => c.indexOf('tgl') !== -1);
+    const cArsip = hdr.findIndex(c => c.indexOf('arsip') !== -1);
+    const cDebet = hdr.findIndex(c => c.indexOf('debet') !== -1 || c.indexOf('debit') !== -1);
+    const cKredit = hdr.findIndex(c => c.indexOf('kredit') !== -1);
+
+    const seenKeys = new Set();
+    let lastTxRow = hIdx + 1;
+    let maxNo = 0;
+    for (let i = hIdx + 1; i < existing.length; i++) {
+      const r = existing[i];
+      const iso = toIsoDateGas_(r[cTgl]);
+      if (iso) {
+        lastTxRow = i + 1; // 1-indexed
+        const noVal = parseInt(r[0], 10);
+        if (!isNaN(noVal) && noVal > maxNo) maxNo = noVal;
+        const arsip = String(r[cArsip] || '').trim().toUpperCase();
+        const amt = Math.round((toNumGas_(r[cDebet]) || toNumGas_(r[cKredit])) * 100);
+        seenKeys.add(iso + '|' + arsip + '|' + amt);
+      }
+    }
+
+    const bulanNames = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+    const toInsert = [];
+    let skipped = 0;
+
+    rows.forEach(tx => {
+      const iso = toIsoDateGas_(tx.tgl);
+      if (!iso) return;
+      const arsip = String(tx.arsip || '').trim().toUpperCase();
+      const debet = toNumGas_(tx.debet);
+      const kredit = toNumGas_(tx.kredit);
+      const amt = Math.round((debet || kredit) * 100);
+      const key = iso + '|' + arsip + '|' + amt;
+      if (arsip && seenKeys.has(key)) {
+        skipped++;
+        return;
+      }
+      seenKeys.add(key);
+      maxNo++;
+      const monIdx = parseInt(iso.slice(5, 7), 10) - 1;
+      const bulan = bulanNames[monIdx] || '';
+      const ddmmyyyy = iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
+      toInsert.push([
+        maxNo,
+        '',
+        ddmmyyyy,
+        bulan,
+        tx.arsip || '',
+        tx.kode || '',
+        tx.keterangan || '',
+        debet,
+        kredit,
+        toNumGas_(tx.saldo),
+        'K',
+        tx.userid || '',
+        tx.cab || '',
+        bankTag || ''
+      ]);
+    });
+
+    if (toInsert.length > 0) {
+      sh.insertRowsAfter(lastTxRow, toInsert.length);
+      sh.getRange(lastTxRow + 1, 1, toInsert.length, 14).setValues(toInsert);
+    }
+
+    return { success: true, inserted: toInsert.length, skipped: skipped, sheetName: sheetName };
   } finally {
     lock.releaseLock();
   }
