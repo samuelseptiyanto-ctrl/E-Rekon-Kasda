@@ -3,7 +3,12 @@
  * Membaca & menyimpan seluruh data langsung ke Spreadsheet aktif yang sama.
  */
 
-function doGet() {
+function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'dataset') {
+    return ContentService
+      .createTextOutput(JSON.stringify(getActiveDataset()))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
   const raw = HtmlService.createTemplateFromFile('Index').getRawContent();
   const html = raw
     .replace("<?!= include('Stylesheet'); ?>", include('Stylesheet'))
@@ -12,6 +17,25 @@ function doGet() {
     .setTitle('Rekon Kasda — Kab. Teluk Wondama')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function doPost(e) {
+  try {
+    const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    let result = { success: false, message: 'Aksi tidak dikenal' };
+    if (body.action === 'saveConfig') result = savePejabatConfig(body.data);
+    else if (body.action === 'saveManual') result = saveManualSelisihMap(body.data);
+    else if (body.action === 'savePbExcluded') result = savePbExcludedIds(body.data);
+    else if (body.action === 'writeBA') result = writeBASheetToSpreadsheet(body.sheetName, body.rows);
+    else if (body.action === 'importSheet') result = importSheetData(body.sheetName, body.rows, body.clearFirst);
+    return ContentService
+      .createTextOutput(JSON.stringify(result))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ success: false, message: err.message }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
 }
 
 function include(filename) {

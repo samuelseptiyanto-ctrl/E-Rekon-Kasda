@@ -30,9 +30,12 @@
             <line x1="12" y1="3" x2="12" y2="15"/>
           </svg>
         </div>
-        <div class="upload-title" id="fileStatusTitle">Muat File Excel Rekon</div>
-        <div class="upload-sub" id="fileStatusSub">Klik atau seret file .xlsx ke sini</div>
-        <button type="button" class="btn btn-primary btn-sm" id="btnChooseFile">Pilih File Excel</button>
+        <div class="upload-title" id="fileStatusTitle">Menghubungkan Google Sheets...</div>
+        <div class="upload-sub" id="fileStatusSub">Atau klik / seret file .xlsx ke sini</div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <button type="button" class="btn btn-primary btn-sm" id="btnLoadGas">Muat dari Google Sheets</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnChooseFile" style="background:rgba(255,255,255,0.12); color:#fff; border-color:rgba(255,255,255,0.28);">Pilih File Excel (.xlsx)</button>
+        </div>
       </div>
 
       <nav class="nav-menu">

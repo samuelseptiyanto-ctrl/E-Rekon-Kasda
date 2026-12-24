@@ -5,6 +5,7 @@
   const STORAGE_PEJABAT = 'rekon_kasda_pejabat_v1';
   const STORAGE_MANUAL = 'rekon_kasda_manual_v1';
   const STORAGE_PB_EXCLUDED = 'rekon_kasda_pb_excluded_v1';
+  const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbymAJNgQH4mYNArGFApNE-VGzXVsC04HcfcRw-HjvxYZS7nziOvjBig7MP0LcXFHcxvyQ/exec';
 
   const state = {
     dataset: null,
@@ -82,7 +83,11 @@
   const dropZone = document.getElementById('dropZone');
   const emptyState = document.getElementById('emptyState');
 
-  // Upload handlers
+  // Upload & Google Sheets handlers
+  document.getElementById('btnLoadGas').addEventListener('click', e => {
+    e.stopPropagation();
+    loadFromGasApi();
+  });
   document.getElementById('btnChooseFile').addEventListener('click', e => {
     e.stopPropagation();
     fileInput.click();
@@ -1032,4 +1037,55 @@
     savePejabat();
     fillSettingsForm();
   });
+
+  async function loadFromGasApi() {
+    const titleEl = document.getElementById('fileStatusTitle');
+    const subEl = document.getElementById('fileStatusSub');
+    titleEl.textContent = 'Memuat Google Sheets...';
+    subEl.textContent = 'Mengambil data dari GAS...';
+    try {
+      const resp = await fetch(`${DEFAULT_GAS_URL}?action=dataset`, { method: 'GET', redirect: 'follow' });
+      const res = await resp.json();
+      if (!res || !res.success) {
+        titleEl.textContent = 'Sheet Belum Siap';
+        subEl.textContent = res ? res.message : 'Unggah file Excel atau cek GAS';
+        return;
+      }
+      state.dataset = res.dataset;
+      state.fileName = res.spreadsheetName || 'Google Sheets';
+      state.customStart = `${res.dataset.year}-01-01`;
+      state.customEnd = res.dataset.maxDate;
+      if (res.pejabat && Object.keys(res.pejabat).length) {
+        state.pejabat = { ...DEFAULT_PEJABAT, ...res.pejabat };
+      }
+      if (res.manualSelisihMap && Object.keys(res.manualSelisihMap).length) {
+        state.manualSelisihMap = res.manualSelisihMap;
+      }
+      if (Array.isArray(res.pbExcludedIds) && res.pbExcludedIds.length) {
+        state.pbExcludedIds = res.pbExcludedIds;
+      }
+
+      titleEl.textContent = 'Terhubung Google Sheets';
+      subEl.textContent = state.fileName;
+      const bankRows = BANK_ACCOUNTS.reduce((s, a) => s + res.dataset.banks[a.key].transactions.length, 0);
+      document.getElementById('dataSummaryBox').style.display = 'flex';
+      document.getElementById('sumDateRange').textContent = `${formatDateShort(res.dataset.minDate)} - ${formatDateShort(res.dataset.maxDate)}`;
+      document.getElementById('sumKasdaCount').textContent = res.dataset.kasda.transactions.length.toLocaleString('id-ID');
+      document.getElementById('sumBankCount').textContent = bankRows.toLocaleString('id-ID');
+
+      emptyState.style.display = 'none';
+      const periods = getPeriodsList('bulanan', res.dataset);
+      const okt = periods.find(p => p.label === 'Oktober');
+      state.periodMode = 'bulanan';
+      state.selectedPeriodKey = okt ? okt.key : (periods[periods.length - 1]?.key || null);
+      switchView('ba');
+    } catch (err) {
+      console.warn('GAS fetch gagal (pastikan GAS sudah di-redeploy dengan ?action=dataset):', err);
+      titleEl.textContent = 'Mode Upload Excel';
+      subEl.textContent = 'Klik atau seret file .xlsx ke sini';
+    }
+  }
+
+  // Auto-load from Google Sheets when opened
+  loadFromGasApi();
 })();
